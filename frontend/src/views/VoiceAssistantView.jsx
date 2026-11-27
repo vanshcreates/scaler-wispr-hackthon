@@ -35,9 +35,7 @@ export function VoiceAssistantView() {
     products,
     language,
     setLanguage,
-    recordSaleOrUdhaar,
-    recordPayment,
-    adjustStock,
+    confirmVoiceCommand,
     canUndo,
     undoLastAction,
   } = useStore();
@@ -200,53 +198,41 @@ export function VoiceAssistantView() {
     timersRef.current.push(t);
   };
 
-  const handleConfirm = () => {
+  const handleConfirm = async () => {
     if (!parsedIntent) return;
-    if (parsedIntent.kind === 'sale') {
-      const cust = customers.find((c) => c.id === parsedIntent.customerId);
-      recordSaleOrUdhaar({
-        customerId: parsedIntent.customerId,
-        customerName: parsedIntent.customerName,
-        items: parsedIntent.items,
-        paymentMethod: parsedIntent.paymentMethod,
-        source: 'Voice',
-        transcript,
-      });
-      const newBalance =
-        parsedIntent.paymentMethod === 'Udhaar' && cust
-          ? cust.outstandingBalance + parsedIntent.totalAmount
-          : cust?.outstandingBalance ?? 0;
-      setSuccessSummary(
-        parsedIntent.paymentMethod === 'Udhaar'
-          ? `${formatINR(parsedIntent.totalAmount)} added to ${parsedIntent.customerName}'s Udhaar. Updated balance: ${formatINR(newBalance)}.`
-          : `${parsedIntent.paymentMethod} sale of ${formatINR(parsedIntent.totalAmount)} recorded for ${parsedIntent.customerName}.`
-      );
-    } else if (parsedIntent.kind === 'payment') {
-      const cust = customers.find((c) => c.id === parsedIntent.customerId);
-      recordPayment({
-        customerId: parsedIntent.customerId,
-        amount: parsedIntent.amount,
-        paymentMode: parsedIntent.paymentMode,
-        note: `Voice entry: "${transcript}"`,
-      });
-      const newBalance = Math.max(
-        0,
-        (cust?.outstandingBalance ?? 0) - parsedIntent.amount
-      );
-      setSuccessSummary(
-        `Received ${formatINR(parsedIntent.amount)} (${parsedIntent.paymentMode}) from ${parsedIntent.customerName}. Remaining balance: ${formatINR(newBalance)}.`
-      );
-    } else if (parsedIntent.kind === 'restock') {
-      const prod = products.find((p) => p.id === parsedIntent.productId);
-      adjustStock(parsedIntent.productId, parsedIntent.quantity, 'Voice restock');
-      setSuccessSummary(
-        `Added ${parsedIntent.quantity} ${parsedIntent.unit} to ${parsedIntent.productName}. New stock: ${(prod?.stock ?? 0) + parsedIntent.quantity} ${parsedIntent.unit}.`
-      );
-    }
+    setVoiceState('processing');
+    setAssistantReply('Saving to your shop data…');
+    try {
+      const outcome = await confirmVoiceCommand(transcript, language, parsedIntent);
+      if (parsedIntent.kind === 'sale') {
+        const customer = customers.find((c) => c.id === parsedIntent.customerId);
+        const customerName = outcome.customerName || parsedIntent.customerName;
+        const balance =
+          parsedIntent.paymentMethod === 'Udhaar' && customer
+            ? customer.outstandingBalance + outcome.totalAmount
+            : customer?.outstandingBalance ?? 0;
+        setSuccessSummary(
+          parsedIntent.paymentMethod === 'Udhaar'
+            ? `${formatINR(outcome.totalAmount)} added to ${customerName}'s Udhaar. Updated balance: ${formatINR(balance)}.`
+            : `${parsedIntent.paymentMethod} sale of ${formatINR(outcome.totalAmount)} recorded for ${customerName}.`
+        );
+      } else if (parsedIntent.kind === 'payment') {
+        setSuccessSummary(
+          `Payment of ${formatINR(outcome.amount)} recorded. Remaining balance: ${formatINR(outcome.balanceAfter)}.`
+        );
+      } else if (parsedIntent.kind === 'restock') {
+        setSuccessSummary(
+          `Added ${parsedIntent.quantity} ${parsedIntent.unit} to ${parsedIntent.productName}. New stock: ${outcome.stockAfter} ${parsedIntent.unit}.`
+        );
+      }
 
-    setVoiceState('completed');
-    setIsEditing(false);
-    setAssistantReply('Saved to your VaniKhata ledger and inventory.');
+      setVoiceState('completed');
+      setIsEditing(false);
+      setAssistantReply('Saved to your VaniKhata ledger and inventory.');
+    } catch (error) {
+      setVoiceState('error');
+      setAssistantReply(error.message || 'Could not save this voice command.');
+    }
   };
 
   const handleReset = () => {

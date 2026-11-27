@@ -1,9 +1,11 @@
+const dns = require("node:dns");
 const app = require("./app");
 const { closeDatabase, connectDatabase } = require("./config/database");
 const config = require("./config/env");
 require("./models");
 
 async function startServer() {
+  dns.setServers(config.dnsServers);
   await connectDatabase(config.mongoUri);
 
   const server = await new Promise((resolve, reject) => {

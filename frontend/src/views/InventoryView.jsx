@@ -28,7 +28,7 @@ export function InventoryView({
   onEditProduct,
   onOpenStockModal,
 }) {
-  const { products, adjustStock } = useStore();
+  const { products, adjustStock, reportError } = useStore();
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('All');
   const [statusFilter, setStatusFilter] = useState('All');
@@ -58,6 +58,14 @@ export function InventoryView({
       );
     });
   }, [products, search, categoryFilter, statusFilter]);
+
+  const quickAdjust = async (product, delta) => {
+    try {
+      await adjustStock(product.id, delta, 'Quick adjust');
+    } catch (error) {
+      reportError(error.message || 'Could not adjust inventory');
+    }
+  };
 
   return (
     <div className="space-y-5">
@@ -200,7 +208,7 @@ export function InventoryView({
                         <div className="flex items-center justify-center gap-2">
                           <button
                             type="button"
-                            onClick={() => adjustStock(prod.id, -1, 'Quick adjust')}
+                            onClick={() => quickAdjust(prod, -1)}
                             disabled={prod.stock <= 0}
                             aria-label={`Decrease stock of ${prod.name}`}
                             className="w-7 h-7 rounded-lg border border-[#DFDDD4] bg-white flex items-center justify-center text-[#475569] hover:text-[#172B4D] disabled:opacity-40"
@@ -212,7 +220,7 @@ export function InventoryView({
                           </span>
                           <button
                             type="button"
-                            onClick={() => adjustStock(prod.id, 1, 'Quick adjust')}
+                            onClick={() => quickAdjust(prod, 1)}
                             aria-label={`Increase stock of ${prod.name}`}
                             className="w-7 h-7 rounded-lg border border-[#DFDDD4] bg-white flex items-center justify-center text-[#475569] hover:text-[#172B4D]"
                           >

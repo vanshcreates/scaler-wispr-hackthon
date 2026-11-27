@@ -6,6 +6,7 @@ const models = require("../src/models");
 test("exports Mongoose models for the ledger and voice workflows", () => {
   assert.deepEqual(Object.keys(models), [
     "Shop",
+    "User",
     "Customer",
     "Product",
     "Transaction",
@@ -45,4 +46,12 @@ test("transaction model retains frontend payment and status values", () => {
     Transaction.schema.path("status").enumValues,
     ["Completed", "Pending Udhaar", "Settled"],
   );
+});
+
+test("user passwords are excluded from default model queries and JSON", () => {
+  const { User } = models;
+
+  assert.equal(User.schema.path("passwordHash").options.select, false);
+  assert.equal(User.schema.path("email").options.lowercase, true);
+  assert.ok(User.schema.indexes().some(([fields, options]) => fields.email && options.unique));
 });

@@ -9,7 +9,12 @@ const productSchema = new mongoose.Schema(
       index: true,
     },
     name: { type: String, required: true, trim: true },
-    barcode: { type: String, trim: true, default: null },
+    barcode: {
+      type: String,
+      trim: true,
+      default: null,
+      set: (value) => (value === "" ? null : value),
+    },
     localAliases: {
       type: [{ type: String, trim: true, lowercase: true }],
       default: [],

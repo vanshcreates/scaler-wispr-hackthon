@@ -5,6 +5,7 @@ import {
   Check,
   Globe,
   LayoutDashboard,
+  LogOut,
   Menu,
   Mic,
   Package,
@@ -39,7 +40,7 @@ const NAV_ITEMS = [
 
 const LANGUAGES = ['Hinglish', 'Hindi', 'Punjabi', 'English'];
 
-export function Layout({ children }) {
+export function Layout({ children, user, onLogout, authError }) {
   const {
     activeTab,
     setActiveTab,
@@ -55,9 +56,7 @@ export function Layout({ children }) {
     undoLastAction,
     customers,
     products,
-    recordSaleOrUdhaar,
-    recordPayment,
-    adjustStock,
+    confirmVoiceCommand,
   } = useStore();
 
   const [notifOpen, setNotifOpen] = useState(false);
@@ -68,6 +67,7 @@ export function Layout({ children }) {
   const [quickListening, setQuickListening] = useState(false);
   const [quickTranscript, setQuickTranscript] = useState('');
   const [quickIntent, setQuickIntent] = useState(null);
+  const [quickSaving, setQuickSaving] = useState(false);
   const [quickStatusText, setQuickStatusText] = useState(
     'Tap mic or a quick command to record without leaving this page.'
   );
@@ -110,29 +110,20 @@ export function Layout({ children }) {
     }, 900);
   };
 
-  const confirmQuickIntent = () => {
+  const confirmQuickIntent = async () => {
     if (!quickIntent) return;
-    if (quickIntent.kind === 'sale') {
-      recordSaleOrUdhaar({
-        customerId: quickIntent.customerId,
-        customerName: quickIntent.customerName,
-        items: quickIntent.items,
-        paymentMethod: quickIntent.paymentMethod,
-        source: 'Voice',
-        transcript: quickTranscript,
-      });
-    } else if (quickIntent.kind === 'payment') {
-      recordPayment({
-        customerId: quickIntent.customerId,
-        amount: quickIntent.amount,
-        paymentMode: quickIntent.paymentMode,
-      });
-    } else if (quickIntent.kind === 'restock') {
-      adjustStock(quickIntent.productId, quickIntent.quantity, 'Voice restock');
+    setQuickSaving(true);
+    setQuickStatusText('Saving voice command…');
+    try {
+      await confirmVoiceCommand(quickTranscript, language, quickIntent);
+      setQuickIntent(null);
+      setQuickTranscript('');
+      setQuickStatusText('Saved! Ready for next command.');
+    } catch (error) {
+      setQuickStatusText(error.message || 'Could not save this voice command.');
+    } finally {
+      setQuickSaving(false);
     }
-    setQuickIntent(null);
-    setQuickTranscript('');
-    setQuickStatusText('Saved! Ready for next command.');
   };
 
   return (
@@ -357,6 +348,23 @@ export function Layout({ children }) {
                 <span>Quick Voice</span>
               </button>
             )}
+            {authError && (
+              <span role="alert" className="hidden md:block max-w-48 truncate text-xs text-red-600">
+                {authError}
+              </span>
+            )}
+            <span className="hidden sm:block max-w-32 truncate text-xs font-semibold text-[#475569]">
+              {user?.name}
+            </span>
+            <button
+              type="button"
+              onClick={onLogout}
+              aria-label="Sign out"
+              title="Sign out"
+              className="p-2 rounded-xl border border-[#DFDDD4] bg-white text-[#172B4D] hover:bg-[#F8F7F2] transition-colors"
+            >
+              <LogOut size={16} />
+            </button>
           </div>
         </header>
 
@@ -433,13 +441,15 @@ export function Layout({ children }) {
                         <button
                           type="button"
                           onClick={confirmQuickIntent}
-                          className="flex-1 py-2 rounded-lg bg-[#16A34A] text-white font-semibold hover:bg-[#15803D] inline-flex items-center justify-center gap-1"
+                          disabled={quickSaving}
+                          className="flex-1 py-2 rounded-lg bg-[#16A34A] text-white font-semibold hover:bg-[#15803D] disabled:opacity-60 inline-flex items-center justify-center gap-1"
                         >
-                          <Check size={14} /> Confirm
+                          <Check size={14} /> {quickSaving ? 'Saving…' : 'Confirm'}
                         </button>
                         <button
                           type="button"
                           onClick={() => setQuickIntent(null)}
+                          disabled={quickSaving}
                           className="px-3 py-2 rounded-lg border border-[#DFDDD4] bg-white text-[#475569] font-semibold"
                         >
                           Cancel

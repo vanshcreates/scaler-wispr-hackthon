@@ -5,6 +5,7 @@
 
 import { MotionConfig } from 'motion/react';
 import { useState } from 'react';
+import { AuthScreen } from './components/AuthScreen.jsx';
 import { Layout } from './components/Layout.jsx';
 import {
   AddCustomerModal,
@@ -17,6 +18,7 @@ import {
   SendReminderModal,
   StatementModal,
 } from './components/Modals.jsx';
+import { AuthProvider, useAuth } from './context/AuthContext.jsx';
 import { StoreProvider, useStore } from './context/StoreContext.jsx';
 import { CustomersView } from './views/CustomersView.jsx';
 import { DashboardView } from './views/DashboardView.jsx';
@@ -27,8 +29,9 @@ import { TransactionsView } from './views/TransactionsView.jsx';
 import { UdhaarLedgerView } from './views/UdhaarLedgerView.jsx';
 import { VoiceAssistantView } from './views/VoiceAssistantView.jsx';
 
-function VaniKhataAppShell() {
-  const { activeTab, customers } = useStore();
+function VaniKhataAppShell({ user }) {
+  const { logout, authError } = useAuth();
+  const { activeTab, customers, isLoading, loadError, refreshStore } = useStore();
 
   const [saleModalOpen, setSaleModalOpen] = useState(false);
   const [saleDefaultMode, setSaleDefaultMode] = useState('Cash');
@@ -71,8 +74,33 @@ function VaniKhataAppShell() {
     setStockModalOpen(true);
   };
 
+  if (isLoading) {
+    return (
+      <main className="min-h-screen bg-[#F8F7F2] flex items-center justify-center">
+        <p role="status" className="text-sm font-semibold text-[#64748B]">
+          Loading your shop data…
+        </p>
+      </main>
+    );
+  }
+
   return (
-    <Layout>
+    <Layout user={user} onLogout={logout} authError={authError}>
+      {loadError && (
+        <div
+          role="alert"
+          className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
+        >
+          <span>{loadError}</span>
+          <button
+            type="button"
+            onClick={() => refreshStore()}
+            className="font-bold underline"
+          >
+            Retry
+          </button>
+        </div>
+      )}
       {activeTab === 'dashboard' && (
         <DashboardView
           onOpenSaleModal={openSaleModal}
@@ -187,12 +215,39 @@ function VaniKhataAppShell() {
   );
 }
 
+function AuthenticatedApp() {
+  const { user, loading } = useAuth();
+
+  if (loading) {
+    return (
+      <main className="min-h-screen bg-[#F8F7F2] flex items-center justify-center">
+        <p role="status" className="text-sm font-semibold text-[#64748B]">
+          Checking your account…
+        </p>
+      </main>
+    );
+  }
+  if (!user) {
+    return <AuthScreen />;
+  }
+
+  return (
+    <StoreProvider
+      key={user.shopId}
+      shopId={user.shopId}
+      shopProfile={user}
+    >
+      <VaniKhataAppShell user={user} />
+    </StoreProvider>
+  );
+}
+
 export default function App() {
   return (
     <MotionConfig reducedMotion="user">
-      <StoreProvider>
-        <VaniKhataAppShell />
-      </StoreProvider>
+      <AuthProvider>
+        <AuthenticatedApp />
+      </AuthProvider>
     </MotionConfig>
   );
 }

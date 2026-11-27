@@ -6,12 +6,18 @@ export function SettingsView() {
   const { settings, updateSettings, resetDemoData } = useStore();
   const [form, setForm] = useState(settings);
   const [savedFlag, setSavedFlag] = useState(false);
+  const [error, setError] = useState('');
 
-  const handleSave = (e) => {
+  const handleSave = async (e) => {
     e.preventDefault();
-    updateSettings(form);
-    setSavedFlag(true);
-    setTimeout(() => setSavedFlag(false), 2200);
+    setError('');
+    try {
+      await updateSettings(form);
+      setSavedFlag(true);
+      setTimeout(() => setSavedFlag(false), 2200);
+    } catch (saveError) {
+      setError(saveError.message || 'Could not save shop settings');
+    }
   };
 
   return (
@@ -23,6 +29,11 @@ export function SettingsView() {
         <p className="text-xs text-[#64748B] mt-0.5">
           Customize receipt details, preferred voice language, and udhaar reminder template
         </p>
+        {error && (
+          <p role="alert" className="mt-4 rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700">
+            {error}
+          </p>
+        )}
 
         <form onSubmit={handleSave} className="mt-6 space-y-5">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -152,13 +163,11 @@ export function SettingsView() {
           <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
             <button
               type="button"
-              onClick={() => {
-                resetDemoData();
-              }}
+              onClick={resetDemoData}
               className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-[#FECACA] bg-[#FEF2F2] text-xs font-semibold text-[#DC2626] hover:bg-[#FEE2E2] transition-colors"
             >
               <RotateCcw size={14} />
-              Reset Sample Data
+              Refresh Server Data
             </button>
 
             <button

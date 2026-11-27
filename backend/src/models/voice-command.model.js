@@ -16,6 +16,7 @@ const parsedIntentSchema = new mongoose.Schema(
     amount: { type: Number, min: 0 },
     quantity: { type: Number, min: 0.000001 },
     paymentMethod: { type: String, enum: ["Cash", "UPI", "Udhaar"] },
+    paymentMode: { type: String, enum: ["Cash", "UPI"] },
     items: { type: [parsedItemSchema], default: undefined },
   },
   { _id: false },

@@ -147,6 +147,7 @@ export function RecordSaleModal({ open, onClose, defaultMode = 'Cash' }) {
   const [qty, setQty] = useState(1);
   const [items, setItems] = useState([]);
   const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     if (open) {
@@ -192,7 +193,7 @@ export function RecordSaleModal({ open, onClose, defaultMode = 'Cash' }) {
 
   const total = items.reduce((sum, i) => sum + i.total, 0);
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     if (items.length === 0) {
       setError('Please add at least one product to the bill.');
@@ -203,14 +204,21 @@ export function RecordSaleModal({ open, onClose, defaultMode = 'Cash' }) {
       return;
     }
     const cust = customers.find((c) => c.id === customerId);
-    recordSaleOrUdhaar({
-      customerId: cust ? cust.id : null,
-      customerName: cust ? cust.name : 'Walk-in Customer',
-      items,
-      paymentMethod,
-      source: 'Manual',
-    });
-    onClose();
+    setSaving(true);
+    try {
+      await recordSaleOrUdhaar({
+        customerId: cust ? cust.id : null,
+        customerName: cust ? cust.name : 'Walk-in Customer',
+        items,
+        paymentMethod,
+        source: 'Manual',
+      });
+      onClose();
+    } catch (saveError) {
+      setError(saveError.message || 'Could not save this transaction');
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -370,13 +378,18 @@ export function RecordSaleModal({ open, onClose, defaultMode = 'Cash' }) {
           </button>
           <button
             type="submit"
+            disabled={saving}
             className={`px-5 py-2.5 rounded-xl text-sm font-semibold text-white transition-colors ${
               paymentMethod === 'Udhaar'
                 ? 'bg-[#EF4444] hover:bg-[#DC2626]'
                 : 'bg-[#16A34A] hover:bg-[#15803D]'
             }`}
           >
-            {paymentMethod === 'Udhaar' ? 'Save Udhaar Entry' : 'Complete Sale'}
+            {saving
+              ? 'Saving…'
+              : paymentMethod === 'Udhaar'
+                ? 'Save Udhaar Entry'
+                : 'Complete Sale'}
           </button>
         </div>
       </form>
@@ -396,6 +409,7 @@ export function ReceivePaymentModal({
   const [paymentMode, setPaymentMode] = useState('Cash');
   const [note, setNote] = useState('');
   const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     if (open) {
@@ -415,7 +429,7 @@ export function ReceivePaymentModal({
 
   const selectedCust = customers.find((c) => c.id === customerId);
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     const numeric = Number(amount);
     if (!selectedCust) {
@@ -426,13 +440,20 @@ export function ReceivePaymentModal({
       setError('Enter a valid payment amount greater than ₹0.');
       return;
     }
-    recordPayment({
-      customerId: selectedCust.id,
-      amount: numeric,
-      paymentMode,
-      note,
-    });
-    onClose();
+    setSaving(true);
+    try {
+      await recordPayment({
+        customerId: selectedCust.id,
+        amount: numeric,
+        paymentMode,
+        note,
+      });
+      onClose();
+    } catch (saveError) {
+      setError(saveError.message || 'Could not record this payment');
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -560,9 +581,10 @@ export function ReceivePaymentModal({
           </button>
           <button
             type="submit"
+            disabled={saving}
             className="px-5 py-2.5 rounded-xl bg-[#16A34A] text-white text-sm font-semibold hover:bg-[#15803D] transition-colors"
           >
-            Confirm Payment
+            {saving ? 'Saving…' : 'Confirm Payment'}
           </button>
         </div>
       </form>
@@ -578,6 +600,7 @@ export function AddCustomerModal({ open, onClose }) {
   const [openingUdhaar, setOpeningUdhaar] = useState('0');
   const [creditLimit, setCreditLimit] = useState('4000');
   const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     if (open) {
@@ -590,7 +613,7 @@ export function AddCustomerModal({ open, onClose }) {
     }
   }, [open]);
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     if (!name.trim()) {
       setError('Customer name is required.');
@@ -600,14 +623,21 @@ export function AddCustomerModal({ open, onClose }) {
       setError('Please enter a valid 10-digit mobile number.');
       return;
     }
-    addCustomer({
-      name: name.trim(),
-      phone: phone.trim(),
-      address: address.trim() || 'Local Neighbourhood',
-      outstandingBalance: Math.max(0, Number(openingUdhaar) || 0),
-      creditLimit: Math.max(500, Number(creditLimit) || 4000),
-    });
-    onClose();
+    setSaving(true);
+    try {
+      await addCustomer({
+        name: name.trim(),
+        phone: phone.trim(),
+        address: address.trim() || 'Local Neighbourhood',
+        outstandingBalance: Math.max(0, Number(openingUdhaar) || 0),
+        creditLimit: Math.max(500, Number(creditLimit) || 4000),
+      });
+      onClose();
+    } catch (saveError) {
+      setError(saveError.message || 'Could not add customer');
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -692,9 +722,10 @@ export function AddCustomerModal({ open, onClose }) {
           </button>
           <button
             type="submit"
+            disabled={saving}
             className="px-5 py-2.5 rounded-xl bg-[#172B4D] text-white text-sm font-semibold hover:bg-[#1E3A66]"
           >
-            Add Customer
+            {saving ? 'Saving…' : 'Add Customer'}
           </button>
         </div>
       </form>
@@ -721,6 +752,7 @@ export function ProductModal({ open, onClose, editingProduct }) {
   const [minStock, setMinStock] = useState('8');
   const [aliases, setAliases] = useState('');
   const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     if (open) {
@@ -745,7 +777,7 @@ export function ProductModal({ open, onClose, editingProduct }) {
     }
   }, [open, editingProduct]);
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     const numPrice = Number(price);
     if (!name.trim() || !Number.isFinite(numPrice) || numPrice <= 0) {
@@ -761,29 +793,35 @@ export function ProductModal({ open, onClose, editingProduct }) {
         ? parsedAliases
         : [name.trim().toLowerCase().split(' ')[0]];
 
-    if (editingProduct) {
-      updateProduct({
-        ...editingProduct,
-        name: name.trim(),
-        category,
-        price: numPrice,
-        unit: unit.trim() || 'unit',
-        stock: Math.max(0, Number(stock) || 0),
-        minStock: Math.max(1, Number(minStock) || 5),
-        localAliases: defaultAliases,
-      });
-    } else {
-      addProduct({
-        name: name.trim(),
-        category,
-        price: numPrice,
-        unit: unit.trim() || 'unit',
-        stock: Math.max(0, Number(stock) || 0),
-        minStock: Math.max(1, Number(minStock) || 5),
-        localAliases: defaultAliases,
-      });
+    setSaving(true);
+    try {
+      if (editingProduct) {
+        await updateProduct({
+          ...editingProduct,
+          name: name.trim(),
+          category,
+          price: numPrice,
+          unit: unit.trim() || 'unit',
+          minStock: Math.max(1, Number(minStock) || 5),
+          localAliases: defaultAliases,
+        });
+      } else {
+        await addProduct({
+          name: name.trim(),
+          category,
+          price: numPrice,
+          unit: unit.trim() || 'unit',
+          stock: Math.max(0, Number(stock) || 0),
+          minStock: Math.max(1, Number(minStock) || 5),
+          localAliases: defaultAliases,
+        });
+      }
+      onClose();
+    } catch (saveError) {
+      setError(saveError.message || 'Could not save product');
+    } finally {
+      setSaving(false);
     }
-    onClose();
   };
 
   return (
@@ -863,8 +901,14 @@ export function ProductModal({ open, onClose, editingProduct }) {
               min={0}
               value={stock}
               onChange={(e) => setStock(e.target.value)}
-              className="w-full rounded-xl border border-[#DFDDD4] px-3 py-2.5 text-sm text-[#172B4D] tabular-nums"
+              disabled={Boolean(editingProduct)}
+              className="w-full rounded-xl border border-[#DFDDD4] px-3 py-2.5 text-sm text-[#172B4D] tabular-nums disabled:bg-[#F8F7F2] disabled:text-[#94A3B8]"
             />
+            {editingProduct && (
+              <p className="mt-1 text-[10px] text-[#64748B]">
+                Use Update Stock to adjust inventory.
+              </p>
+            )}
           </div>
           <div>
             <label className="block text-xs font-semibold text-[#475569] mb-1.5">
@@ -902,9 +946,10 @@ export function ProductModal({ open, onClose, editingProduct }) {
           </button>
           <button
             type="submit"
+            disabled={saving}
             className="px-5 py-2.5 rounded-xl bg-[#172B4D] text-white text-sm font-semibold hover:bg-[#1E3A66]"
           >
-            {editingProduct ? 'Save Changes' : 'Add Product'}
+            {saving ? 'Saving…' : editingProduct ? 'Save Changes' : 'Add Product'}
           </button>
         </div>
       </form>
@@ -918,6 +963,8 @@ export function AdjustStockModal({ open, onClose, preselectedProduct }) {
   const [mode, setMode] = useState('add');
   const [quantity, setQuantity] = useState('10');
   const [reason, setReason] = useState('New distributor delivery');
+  const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     if (open) {
@@ -925,17 +972,29 @@ export function AdjustStockModal({ open, onClose, preselectedProduct }) {
       setMode('add');
       setQuantity('10');
       setReason('New distributor delivery');
+      setError('');
     }
   }, [open, preselectedProduct, products]);
 
   const prod = products.find((p) => p.id === productId);
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     const q = Number(quantity);
-    if (!prod || !Number.isFinite(q) || q <= 0) return;
-    adjustStock(prod.id, mode === 'add' ? q : -q, reason);
-    onClose();
+    if (!prod || !Number.isFinite(q) || q <= 0) {
+      setError('Choose a product and enter a valid quantity.');
+      return;
+    }
+    setSaving(true);
+    setError('');
+    try {
+      await adjustStock(prod.id, mode === 'add' ? q : -q, reason);
+      onClose();
+    } catch (saveError) {
+      setError(saveError.message || 'Could not update stock');
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -1030,6 +1089,7 @@ export function AdjustStockModal({ open, onClose, preselectedProduct }) {
             className="w-full rounded-xl border border-[#DFDDD4] px-3.5 py-2.5 text-sm text-[#172B4D]"
           />
         </div>
+        {error && <p role="alert" className="text-xs font-medium text-[#EF4444]">{error}</p>}
 
         <div className="flex items-center justify-end gap-3 pt-2">
           <button
@@ -1041,9 +1101,10 @@ export function AdjustStockModal({ open, onClose, preselectedProduct }) {
           </button>
           <button
             type="submit"
+            disabled={saving}
             className="px-5 py-2.5 rounded-xl bg-[#172B4D] text-white text-sm font-semibold hover:bg-[#1E3A66]"
           >
-            Update Stock
+            {saving ? 'Saving…' : 'Update Stock'}
           </button>
         </div>
       </form>

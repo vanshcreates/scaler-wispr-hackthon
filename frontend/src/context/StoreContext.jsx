@@ -1,87 +1,74 @@
-import { createContext, useContext, useEffect, useState } from 'react';
-import {
-  INITIAL_CUSTOMERS,
-  INITIAL_LEDGER_ENTRIES,
-  INITIAL_NOTIFICATIONS,
-  INITIAL_PRODUCTS,
-  INITIAL_SETTINGS,
-  INITIAL_TRANSACTIONS,
-} from '../data/mockData.js';
+import { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { apiRequest } from '../api/client.js';
+import { INITIAL_SETTINGS } from '../data/mockData.js';
 import { formatINR } from '../utils/format.js';
-
-const STORAGE_KEY = 'vanikhata_store_v1';
-
-function loadInitialState() {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (
-        Array.isArray(parsed.customers) &&
-        Array.isArray(parsed.products) &&
-        Array.isArray(parsed.transactions) &&
-        Array.isArray(parsed.ledgerEntries)
-      ) {
-        return {
-          customers: parsed.customers,
-          products: parsed.products,
-          transactions: parsed.transactions,
-          ledgerEntries: parsed.ledgerEntries,
-          notifications: parsed.notifications ?? INITIAL_NOTIFICATIONS,
-          settings: { ...INITIAL_SETTINGS, ...(parsed.settings ?? {}) },
-        };
-      }
-    }
-  } catch {
-    // Ignore corrupt storage and fall back to mock defaults
-  }
-  return {
-    customers: INITIAL_CUSTOMERS,
-    products: INITIAL_PRODUCTS,
-    transactions: INITIAL_TRANSACTIONS,
-    ledgerEntries: INITIAL_LEDGER_ENTRIES,
-    notifications: INITIAL_NOTIFICATIONS,
-    settings: INITIAL_SETTINGS,
-  };
-}
 
 const StoreContext = createContext(null);
 
-export function StoreProvider({ children }) {
-  const [initial] = useState(() => loadInitialState());
-  const [customers, setCustomers] = useState(initial.customers);
-  const [products, setProducts] = useState(initial.products);
-  const [transactions, setTransactions] = useState(initial.transactions);
-  const [ledgerEntries, setLedgerEntries] = useState(initial.ledgerEntries);
-  const [notifications, setNotifications] = useState(initial.notifications);
-  const [settings, setSettings] = useState(initial.settings);
+function initialSettings(shopProfile) {
+  return {
+    ...INITIAL_SETTINGS,
+    shopName: shopProfile?.shopName || '',
+    ownerName: shopProfile?.name || '',
+    phone: shopProfile?.phone || '',
+  };
+}
 
+export function StoreProvider({ children, shopId, shopProfile }) {
+  const [customers, setCustomers] = useState([]);
+  const [products, setProducts] = useState([]);
+  const [transactions, setTransactions] = useState([]);
+  const [ledgerEntries, setLedgerEntries] = useState([]);
+  const [notifications, setNotifications] = useState([]);
+  const [settings, setSettings] = useState(() => initialSettings(shopProfile));
+  const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
   const [activeTab, setActiveTab] = useState('dashboard');
-  const [language, setLanguageState] = useState(initial.settings.defaultLanguage);
-  const [undoStack, setUndoStack] = useState([]);
+  const [language, setLanguageState] = useState(
+    shopProfile?.defaultLanguage || INITIAL_SETTINGS.defaultLanguage,
+  );
   const [toast, setToast] = useState(null);
 
-  useEffect(() => {
-    try {
-      const payload = {
-        customers,
-        products,
-        transactions,
-        ledgerEntries,
-        notifications,
-        settings,
-      };
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
-    } catch {
-      // Ignore storage quota errors
+  const refreshStore = useCallback(async ({ showLoading = false } = {}) => {
+    if (showLoading) {
+      setIsLoading(true);
     }
-  }, [customers, products, transactions, ledgerEntries, notifications, settings]);
+    setLoadError('');
+
+    try {
+      const [shop, nextCustomers, nextProducts, nextTransactions, nextLedgerEntries] =
+        await Promise.all([
+          apiRequest('/api/shop'),
+          apiRequest('/api/customers'),
+          apiRequest('/api/products'),
+          apiRequest('/api/transactions'),
+          apiRequest('/api/ledger'),
+        ]);
+      setSettings({ ...INITIAL_SETTINGS, ...shop });
+      setLanguageState(shop.defaultLanguage || INITIAL_SETTINGS.defaultLanguage);
+      setCustomers(nextCustomers);
+      setProducts(nextProducts);
+      setTransactions(nextTransactions);
+      setLedgerEntries(nextLedgerEntries);
+      setNotifications([]);
+      return true;
+    } catch (error) {
+      setLoadError(error.message || 'Could not load shop data');
+      return false;
+    } finally {
+      if (showLoading) {
+        setIsLoading(false);
+      }
+    }
+  }, []);
 
   useEffect(() => {
-    if (!toast) return;
-    const timer = window.setTimeout(() => {
-      setToast(null);
-    }, 5500);
+    refreshStore({ showLoading: true });
+  }, [refreshStore, shopId]);
+
+  useEffect(() => {
+    if (!toast) return undefined;
+    const timer = window.setTimeout(() => setToast(null), 5500);
     return () => window.clearTimeout(timer);
   }, [toast]);
 
@@ -89,235 +76,153 @@ export function StoreProvider({ children }) {
     setToast({ id: String(Date.now()), message, canUndo });
   };
 
-  const pushUndoSnapshot = (label) => {
-    setUndoStack((prev) => [
-      {
-        label,
-        snapshot: {
-          customers: JSON.parse(JSON.stringify(customers)),
-          products: JSON.parse(JSON.stringify(products)),
-          transactions: JSON.parse(JSON.stringify(transactions)),
-          ledgerEntries: JSON.parse(JSON.stringify(ledgerEntries)),
-        },
-      },
-      ...prev.slice(0, 9),
-    ]);
+  const refreshAfterMutation = async (successMessage) => {
+    const refreshed = await refreshStore();
+    showToast(
+      refreshed
+        ? successMessage
+        : `${successMessage}. Saved, but the latest data could not be reloaded.`,
+    );
   };
 
-  const undoLastAction = () => {
-    if (undoStack.length === 0) return;
-    const [latest, ...rest] = undoStack;
-    setCustomers(latest.snapshot.customers);
-    setProducts(latest.snapshot.products);
-    setTransactions(latest.snapshot.transactions);
-    setLedgerEntries(latest.snapshot.ledgerEntries);
-    setUndoStack(rest);
-    setToast({ id: String(Date.now()), message: `Undid: ${latest.label}`, canUndo: false });
-  };
-
-  const setLanguage = (lang) => {
-    setLanguageState(lang);
-    setSettings((prev) => ({ ...prev, defaultLanguage: lang }));
-  };
-
-  const recordSaleOrUdhaar = ({
+  const recordSaleOrUdhaar = async ({
     customerId,
-    customerName,
     items,
     paymentMethod,
-    source,
+    source = 'Manual',
     transcript,
   }) => {
-    const totalAmount = items.reduce((sum, item) => sum + item.total, 0);
-    pushUndoSnapshot(`${paymentMethod} ${formatINR(totalAmount)} (${customerName})`);
-
-    const nowIso = new Date().toISOString();
-    const nextNum = 1049 + transactions.length - INITIAL_TRANSACTIONS.length;
-    const txId = `VK-${nextNum}`;
-
-    const newTx = {
-      id: txId,
-      customerId,
-      customerName,
-      items,
-      totalAmount,
-      paymentMethod,
-      status: paymentMethod === 'Udhaar' ? 'Pending Udhaar' : 'Completed',
-      createdAt: nowIso,
-      source,
-      transcript,
-    };
-
-    setTransactions((prev) => [newTx, ...prev]);
-
-    setProducts((prev) =>
-      prev.map((prod) => {
-        const matched = items.find((i) => i.productId === prod.id);
-        if (!matched) return prod;
-        return {
-          ...prod,
-          stock: Math.max(0, Number((prod.stock - matched.quantity).toFixed(2))),
-          totalSold: prod.totalSold + matched.quantity,
-        };
-      })
+    const transaction = await apiRequest('/api/transactions', {
+      method: 'POST',
+      body: JSON.stringify({
+        customerId: customerId || null,
+        items: items.map(({ productId, quantity }) => ({ productId, quantity })),
+        paymentMethod,
+        source,
+        transcript,
+      }),
+    });
+    await refreshAfterMutation(
+      `${paymentMethod === 'Udhaar' ? 'Udhaar' : 'Sale'} recorded: ${formatINR(transaction.totalAmount)}`,
     );
+    return transaction;
+  };
 
-    if (customerId) {
-      let updatedBalance = 0;
-      setCustomers((prev) =>
-        prev.map((c) => {
-          if (c.id !== customerId) return c;
-          updatedBalance =
-            paymentMethod === 'Udhaar'
-              ? c.outstandingBalance + totalAmount
-              : c.outstandingBalance;
-          return {
-            ...c,
-            outstandingBalance: updatedBalance,
-            lastTransactionAt: nowIso,
-            totalLifetimeSpend: c.totalLifetimeSpend + totalAmount,
-          };
-        })
-      );
+  const recordPayment = async ({ customerId, amount, paymentMode, note }) => {
+    const entry = await apiRequest(`/api/customers/${customerId}/payments`, {
+      method: 'POST',
+      body: JSON.stringify({ amount, paymentMode, note }),
+    });
+    const customer = customers.find((item) => item.id === customerId);
+    await refreshAfterMutation(
+      `Received ${formatINR(amount)} (${paymentMode})${customer ? ` from ${customer.name}` : ''}`,
+    );
+    return entry;
+  };
 
-      if (paymentMethod === 'Udhaar') {
-        const itemSummary = items
-          .map((i) => `${i.quantity}${i.unit === 'packet' ? 'pkt' : i.unit} ${i.name.split(' ')[0]}`)
-          .join(', ');
-        const currentCust = customers.find((c) => c.id === customerId);
-        const balanceAfter = (currentCust?.outstandingBalance ?? 0) + totalAmount;
-        const entry = {
-          id: `led-${Date.now()}`,
-          customerId,
-          type: 'udhaar',
-          amount: totalAmount,
-          description: itemSummary,
-          transactionId: txId,
-          createdAt: nowIso,
-          balanceAfter,
-        };
-        setLedgerEntries((prev) => [...prev, entry]);
-      }
+  const addCustomer = async (data) => {
+    const customer = await apiRequest('/api/customers', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+    await refreshAfterMutation(`Added customer ${customer.name}`);
+    return customer;
+  };
+
+  const addProduct = async (data) => {
+    const product = await apiRequest('/api/products', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+    await refreshAfterMutation(`Added product ${product.name}`);
+    return product;
+  };
+
+  const updateProduct = async (updated) => {
+    const fields = { ...updated };
+    const id = fields.id;
+    delete fields.id;
+    delete fields.stock;
+    delete fields.totalSold;
+    delete fields.createdAt;
+    delete fields.updatedAt;
+    const product = await apiRequest(`/api/products/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(fields),
+    });
+    await refreshAfterMutation(`Updated ${product.name}`);
+    return product;
+  };
+
+  const adjustStock = async (productId, delta, reason, source = 'Manual', transcript) => {
+    const result = await apiRequest(`/api/products/${productId}/stock-adjustments`, {
+      method: 'POST',
+      body: JSON.stringify({ delta, reason, source, transcript }),
+    });
+    await refreshAfterMutation('Inventory updated');
+    return result;
+  };
+
+  const confirmVoiceCommand = async (transcript, language, parsedIntent) => {
+    const command = await apiRequest('/api/voice-commands', {
+      method: 'POST',
+      body: JSON.stringify({ transcript, language, parsedIntent }),
+    });
+    const result = await apiRequest(`/api/voice-commands/${command.id}/confirm`, {
+      method: 'POST',
+    });
+    await refreshAfterMutation('Voice command saved');
+    return result.outcome;
+  };
+
+  const updateSettings = async (partial) => {
+    const editableSettings = {
+      shopName: partial.shopName,
+      ownerName: partial.ownerName,
+      phone: partial.phone,
+      address: partial.address,
+      gstin: partial.gstin,
+      defaultLanguage: partial.defaultLanguage,
+      voiceFeedback: partial.voiceFeedback,
+      autoConfirmBelow: partial.autoConfirmBelow,
+      reminderTemplate: partial.reminderTemplate,
+    };
+    const fields = Object.fromEntries(
+      Object.entries(editableSettings).filter(([, value]) => value !== undefined),
+    );
+    const shop = await apiRequest('/api/shop', {
+      method: 'PATCH',
+      body: JSON.stringify(fields),
+    });
+    setSettings({ ...INITIAL_SETTINGS, ...shop });
+    if (shop.defaultLanguage) {
+      setLanguageState(shop.defaultLanguage);
     }
-
-    showToast(
-      `${paymentMethod === 'Udhaar' ? 'Udhaar' : 'Sale'} recorded: ${formatINR(totalAmount)} · ${customerName}`,
-      true
-    );
-    return newTx;
+    showToast('Shop settings saved');
+    return shop;
   };
 
-  const recordPayment = ({ customerId, amount, paymentMode, note }) => {
-    const cust = customers.find((c) => c.id === customerId);
-    if (!cust || amount <= 0) return;
-
-    pushUndoSnapshot(`Payment ${formatINR(amount)} from ${cust.name}`);
-    const nowIso = new Date().toISOString();
-    const balanceAfter = Math.max(0, cust.outstandingBalance - amount);
-
-    setCustomers((prev) =>
-      prev.map((c) =>
-        c.id === customerId
-          ? { ...c, outstandingBalance: balanceAfter, lastTransactionAt: nowIso }
-          : c
-      )
-    );
-
-    const entry = {
-      id: `led-${Date.now()}`,
-      customerId,
-      type: 'payment',
-      amount,
-      paymentMode,
-      description: note?.trim() || `Payment received via ${paymentMode}`,
-      createdAt: nowIso,
-      balanceAfter,
-    };
-    setLedgerEntries((prev) => [...prev, entry]);
-
-    if (balanceAfter === 0) {
-      setTransactions((prev) =>
-        prev.map((tx) =>
-          tx.customerId === customerId && tx.status === 'Pending Udhaar'
-            ? { ...tx, status: 'Settled' }
-            : tx
-        )
-      );
+  const setLanguage = async (nextLanguage) => {
+    try {
+      await updateSettings({ defaultLanguage: nextLanguage });
+    } catch (error) {
+      showToast(error.message || 'Could not update language');
     }
-
-    showToast(`Received ${formatINR(amount)} (${paymentMode}) from ${cust.name}`, true);
-  };
-
-  const addCustomer = (data) => {
-    const newCust = {
-      ...data,
-      id: `cust-${Date.now()}`,
-      lastTransactionAt: new Date().toISOString(),
-      totalLifetimeSpend: 0,
-    };
-    setCustomers((prev) => [newCust, ...prev]);
-    showToast(`Added customer ${newCust.name}`);
-    return newCust;
-  };
-
-  const addProduct = (data) => {
-    const newProd = {
-      ...data,
-      id: `prod-${Date.now()}`,
-      totalSold: 0,
-    };
-    setProducts((prev) => [newProd, ...prev]);
-    showToast(`Added product ${newProd.name}`);
-    return newProd;
-  };
-
-  const updateProduct = (updated) => {
-    setProducts((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
-    showToast(`Updated ${updated.name}`);
-  };
-
-  const adjustStock = (productId, delta, reason) => {
-    const prod = products.find((p) => p.id === productId);
-    if (!prod) return;
-    pushUndoSnapshot(`Stock adjust ${prod.name}`);
-    setProducts((prev) =>
-      prev.map((p) =>
-        p.id === productId ? { ...p, stock: Math.max(0, Number((p.stock + delta).toFixed(2))) } : p
-      )
-    );
-    showToast(
-      `${delta >= 0 ? 'Added' : 'Removed'} ${Math.abs(delta)} ${prod.unit} ${prod.name}${reason ? ` (${reason})` : ''}`,
-      true
-    );
   };
 
   const markAllNotificationsRead = () => {
-    setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+    setNotifications((current) => current.map((item) => ({ ...item, read: true })));
   };
 
   const markNotificationRead = (id) => {
-    setNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, read: true } : n)));
+    setNotifications((current) =>
+      current.map((item) => (item.id === id ? { ...item, read: true } : item)),
+    );
   };
 
-  const updateSettings = (partial) => {
-    setSettings((prev) => ({ ...prev, ...partial }));
-    if (partial.defaultLanguage) {
-      setLanguageState(partial.defaultLanguage);
-    }
-    showToast('Shop settings saved');
-  };
-
-  const resetDemoData = () => {
-    localStorage.removeItem(STORAGE_KEY);
-    setCustomers(INITIAL_CUSTOMERS);
-    setProducts(INITIAL_PRODUCTS);
-    setTransactions(INITIAL_TRANSACTIONS);
-    setLedgerEntries(INITIAL_LEDGER_ENTRIES);
-    setNotifications(INITIAL_NOTIFICATIONS);
-    setSettings(INITIAL_SETTINGS);
-    setLanguageState(INITIAL_SETTINGS.defaultLanguage);
-    setUndoStack([]);
-    showToast('Demo data restored to defaults');
+  const resetDemoData = async () => {
+    const refreshed = await refreshStore();
+    showToast(refreshed ? 'Data refreshed from the server' : 'Could not refresh server data');
   };
 
   return (
@@ -335,18 +240,23 @@ export function StoreProvider({ children }) {
         setLanguage,
         toast,
         dismissToast: () => setToast(null),
-        canUndo: undoStack.length > 0,
-        undoLastAction,
+        reportError: (message) => showToast(message),
+        canUndo: false,
+        undoLastAction: () => showToast('Undo is not available for saved server data'),
         recordSaleOrUdhaar,
         recordPayment,
         addCustomer,
         addProduct,
         updateProduct,
         adjustStock,
+        confirmVoiceCommand,
         markAllNotificationsRead,
         markNotificationRead,
         updateSettings,
         resetDemoData,
+        isLoading,
+        loadError,
+        refreshStore,
       }}
     >
       {children}
@@ -355,7 +265,9 @@ export function StoreProvider({ children }) {
 }
 
 export function useStore() {
-  const ctx = useContext(StoreContext);
-  if (!ctx) throw new Error('useStore must be used inside StoreProvider');
-  return ctx;
+  const context = useContext(StoreContext);
+  if (!context) {
+    throw new Error('useStore must be used inside StoreProvider');
+  }
+  return context;
 }
