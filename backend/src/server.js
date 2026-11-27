@@ -1,6 +1,7 @@
 const app = require("./app");
 const { closeDatabase, connectDatabase } = require("./config/database");
 const config = require("./config/env");
+require("./models");
 
 async function startServer() {
   await connectDatabase(config.mongoUri);

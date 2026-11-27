@@ -1,37 +1,32 @@
-const { MongoClient } = require("mongodb");
-
-let client = null;
-let status = "not_configured";
+const mongoose = require("mongoose");
 
 async function connectDatabase(uri) {
   if (!uri) {
     return;
   }
 
-  const nextClient = new MongoClient(uri);
-  try {
-    await nextClient.connect();
-    client = nextClient;
-    status = "connected";
-    console.log("Connected to MongoDB");
-  } catch (error) {
-    await nextClient.close();
-    throw error;
-  }
+  await mongoose.connect(uri);
+  console.log("Connected to MongoDB");
 }
 
 async function closeDatabase() {
-  if (!client) {
-    return;
+  if (mongoose.connection.readyState !== 0) {
+    await mongoose.disconnect();
   }
-
-  await client.close();
-  client = null;
-  status = "disconnected";
 }
 
 function getDatabaseStatus() {
-  return status;
+  if (mongoose.connection.readyState === 1) {
+    return "connected";
+  }
+  if (mongoose.connection.readyState === 2) {
+    return "connecting";
+  }
+  return process.env.MONGODB_URI ? "not_connected" : "not_configured";
 }
 
-module.exports = { closeDatabase, connectDatabase, getDatabaseStatus };
+module.exports = {
+  closeDatabase,
+  connectDatabase,
+  getDatabaseStatus,
+};
