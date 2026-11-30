@@ -1,6 +1,7 @@
-fastapi==0.115.6
-uvicorn[standard]==0.34.0
-python-multipart==0.0.20
-python-dotenv==1.0.1
-groq==0.15.0
-pydantic==2.10.4
+# VaniKhata runs on Python 3.10+ standard library out of the box!
+# No external packages are strictly required to run `python run.py`.
+#
+# Optional (if your team wants to swap in FastAPI or python-dotenv later):
+# fastapi>=0.115.0
+# uvicorn>=0.32.0
+# python-dotenv>=1.0.1

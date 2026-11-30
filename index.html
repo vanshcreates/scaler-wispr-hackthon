@@ -3,328 +3,353 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>VaniKhata — Voice-Driven Kirana Ledger</title>
+  <title>VaniKhata — Voice-Driven Kirana Ledger & Inventory</title>
   <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="./frontend/styles.css" />
 </head>
-<body class="bg-slate-50 text-slate-900 min-h-screen font-sans">
-  <!-- Header -->
-  <header class="bg-slate-900 text-white px-6 py-4 shadow-md flex flex-wrap items-center justify-between gap-4">
-    <div>
-      <h1 class="text-2xl font-bold tracking-tight">VaniKhata <span class="text-emerald-400 text-sm font-medium ml-2">Hands-Free Retail Ledger</span></h1>
-      <p class="text-slate-400 text-xs mt-0.5">Speak in Hinglish to log Udhaar, update inventory & send WhatsApp receipts</p>
+<body class="min-h-screen bg-slate-50 text-slate-900 antialiased">
+  <!-- Top App Bar -->
+  <header class="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur">
+    <div class="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
+      <div class="flex items-center gap-3">
+        <div class="flex h-10 w-10 items-center justify-center rounded-xl bg-orange-600 text-lg font-bold text-white shadow-sm">
+          वा
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="text-lg font-extrabold tracking-tight text-slate-900 sm:text-xl">VaniKhata</h1>
+            <span id="shop-name-badge" class="rounded-full bg-orange-50 px-2.5 py-0.5 text-xs font-semibold text-orange-700 border border-orange-200">
+              Apna Kirana Store
+            </span>
+          </div>
+          <p class="text-xs text-slate-500">Hands-Free Hinglish Udhaar Ledger &amp; Live Inventory</p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <span id="ai-engine-badge" class="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-700 border border-slate-200">
+          <span class="h-2 w-2 rounded-full bg-emerald-500"></span>
+          AI: Loading...
+        </span>
+        <button
+          id="tts-toggle-btn"
+          type="button"
+          class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition"
+          title="Toggle spoken voice readout"
+        >
+          🔊 Voice Readout: ON
+        </button>
+        <button
+          id="settings-btn"
+          type="button"
+          class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition"
+        >
+          ⚙️ Shop &amp; UPI
+        </button>
+        <button
+          id="reset-btn"
+          type="button"
+          class="rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-100 transition"
+        >
+          ↺ Reset Demo
+        </button>
+      </div>
     </div>
-    <div id="statusBadge" class="text-xs bg-slate-800 border border-slate-700 px-3 py-1.5 rounded-full text-emerald-300">
-      Ready • Local SQLite + Groq Whisper
+
+    <!-- Top Bar: Giant Voice Input Box (Auto-Focused for Wispr Flow) + Backup Mic + Quick Presets -->
+    <div class="border-t border-slate-100 bg-gradient-to-b from-orange-50/70 to-white px-4 py-4 sm:px-6">
+      <div class="mx-auto max-w-7xl space-y-3">
+        <form id="voice-form" class="flex flex-col gap-2.5 sm:flex-row sm:items-center">
+          <div class="relative flex-1">
+            <span class="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-lg" aria-hidden="true">🎙️</span>
+            <input
+              id="voice-input"
+              type="text"
+              autocomplete="off"
+              autofocus
+              placeholder='Speak with Wispr Flow or type Hinglish... e.g. "Sharma ji ko do kilo aata aur ek packet doodh udhaar pe de do"'
+              class="w-full rounded-2xl border-2 border-orange-300 bg-white py-3.5 pl-11 pr-28 text-base font-medium text-slate-900 shadow-sm outline-none transition focus:border-orange-500 focus:ring-4 focus:ring-orange-100"
+            />
+            <label
+              class="absolute right-3 top-1/2 -translate-y-1/2 flex cursor-pointer items-center gap-1.5 rounded-lg bg-slate-100 px-2 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-200"
+              title="Automatically run command 1.1s after Wispr Flow stops typing"
+            >
+              <input id="wispr-autorun" type="checkbox" class="accent-orange-600" checked />
+              Wispr Auto
+            </label>
+          </div>
+
+          <div class="flex items-center gap-2">
+            <button
+              id="mic-btn"
+              type="button"
+              class="flex items-center justify-center gap-2 rounded-2xl border-2 border-slate-200 bg-white px-4 py-3.5 text-sm font-bold text-slate-800 shadow-sm hover:border-red-300 hover:bg-red-50 transition"
+              title="Backup Browser Microphone (Web Speech API)"
+            >
+              <span id="mic-icon">🎤</span>
+              <span id="mic-label">Browser Mic</span>
+            </button>
+            <button
+              id="submit-btn"
+              type="submit"
+              class="flex items-center justify-center gap-2 rounded-2xl bg-orange-600 px-6 py-3.5 text-sm font-bold text-white shadow-sm hover:bg-orange-700 active:scale-[0.99] transition"
+            >
+              ⚡ Run
+            </button>
+          </div>
+        </form>
+
+        <!-- Quick Demo Presets (Backup if mic glitches during pitch) -->
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="text-xs font-bold uppercase tracking-wider text-slate-400">Demo Presets:</span>
+          <button
+            type="button"
+            data-preset="Sharma ji ko do kilo aata aur ek packet doodh udhaar pe de do"
+            class="preset-btn rounded-full border border-orange-200 bg-white px-3 py-1 text-xs font-semibold text-orange-800 hover:bg-orange-50 transition"
+          >
+            + Udhaar (Sharma ji: 2kg aata, 1 doodh)
+          </button>
+          <button
+            type="button"
+            data-preset="Sharma ji ne paanch sau rupaye jama kar diye"
+            class="preset-btn rounded-full border border-emerald-200 bg-white px-3 py-1 text-xs font-semibold text-emerald-800 hover:bg-emerald-50 transition"
+          >
+            ₹500 Payment Received
+          </button>
+          <button
+            type="button"
+            data-preset="Das packet Maggi stock mein add kar do"
+            class="preset-btn rounded-full border border-sky-200 bg-white px-3 py-1 text-xs font-semibold text-sky-800 hover:bg-sky-50 transition"
+          >
+            +10 Maggi Restock
+          </button>
+          <button
+            type="button"
+            data-preset="Kis-kis ka udhaar baaki hai?"
+            class="preset-btn rounded-full border border-violet-200 bg-white px-3 py-1 text-xs font-semibold text-violet-800 hover:bg-violet-50 transition"
+          >
+            🗣️ Khaata Recovery (Top 3)
+          </button>
+          <button
+            type="button"
+            data-preset="Verma ji ko teen packet doodh aur ek kilo chawal udhaar de do"
+            class="preset-btn rounded-full border border-rose-200 bg-white px-3 py-1 text-xs font-semibold text-rose-800 hover:bg-rose-50 transition"
+          >
+            ⚠️ Trigger Milk Low-Stock
+          </button>
+        </div>
+      </div>
     </div>
   </header>
 
-  <main class="max-w-7xl mx-auto p-6 space-y-6">
-    <!-- Voice & Command Bar -->
-    <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
-      <div class="flex flex-col md:flex-row items-stretch md:items-center gap-4">
-        <button id="micBtn"
-          class="flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white font-semibold px-6 py-4 rounded-xl transition shadow-sm min-w-[210px]">
-          <span id="micDot" class="w-3 h-3 rounded-full bg-white"></span>
-          <span id="micLabel">Hold / Click to Speak</span>
-        </button>
+  <!-- Main Content -->
+  <main class="mx-auto max-w-7xl space-y-4 px-4 py-5 sm:px-6">
+    <!-- Dynamic Feedback Strip: AI Extraction Result / WhatsApp Receipt / Khaata Recovery -->
+    <section id="feedback-banner" class="hidden rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+      <div class="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
+        <div class="space-y-1.5">
+          <div class="flex flex-wrap items-center gap-2">
+            <span id="feedback-action-pill" class="rounded-full bg-slate-900 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wide text-white">
+              ACTION
+            </span>
+            <span id="feedback-engine-pill" class="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-600">
+              engine
+            </span>
+          </div>
+          <p id="feedback-summary" class="text-sm font-semibold text-slate-900 sm:text-base"></p>
+          <details class="text-xs text-slate-500">
+            <summary class="cursor-pointer font-medium hover:text-slate-700">View Strict Extracted JSON (Member 2 Output)</summary>
+            <pre id="feedback-json" class="mt-2 overflow-x-auto rounded-xl bg-slate-900 p-3 text-xs text-emerald-300"></pre>
+          </details>
+        </div>
 
-        <form id="textForm" class="flex-1 flex gap-2">
-          <input id="commandInput" type="text"
-            placeholder='Try: "Sharma ji ko do kilo aata aur ek packet doodh udhaar pe de do"'
-            class="flex-1 border border-slate-300 rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
-          <button type="submit"
-            class="bg-slate-900 hover:bg-slate-800 text-white font-medium px-5 py-3 rounded-xl text-sm transition">
-            Log Entry
-          </button>
-        </form>
+        <div id="feedback-actions" class="flex flex-wrap items-center gap-2"></div>
       </div>
 
-      <!-- Quick Sample Commands -->
-      <div class="mt-3 flex flex-wrap items-center gap-2 text-xs text-slate-500">
-        <span class="font-medium text-slate-600">Quick Demo Prompts:</span>
-        <button onclick="runDemo('Sharma ji ko do kilo aata aur ek packet doodh udhaar pe de do')"
-          class="bg-slate-100 hover:bg-slate-200 text-slate-700 px-2.5 py-1 rounded-lg transition">
-          + Udhaar (Sharma ji)
-        </button>
-        <button onclick="runDemo('Verma ji ne 100 rupaye jama kar diye')"
-          class="bg-slate-100 hover:bg-slate-200 text-slate-700 px-2.5 py-1 rounded-lg transition">
-          ✓ Settle Udhaar (Verma ji)
-        </button>
-        <button onclick="runDemo('Do packet Maggi cash mein bech di')"
-          class="bg-slate-100 hover:bg-slate-200 text-slate-700 px-2.5 py-1 rounded-lg transition">
-          ₹ Cash Sale (Maggi)
-        </button>
-        <button onclick="runDemo('10 packet doodh stock mein add kar do')"
-          class="bg-slate-100 hover:bg-slate-200 text-slate-700 px-2.5 py-1 rounded-lg transition">
-          ↑ Restock Milk
-        </button>
-      </div>
-
-      <!-- Live Feedback & Undo Banner -->
-      <div id="feedbackBanner" class="hidden mt-4 p-4 rounded-xl bg-emerald-50 border border-emerald-200 flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <p id="transcriptText" class="text-xs text-emerald-700 font-medium"></p>
-          <p id="replyText" class="text-sm font-bold text-slate-900 mt-0.5"></p>
-        </div>
-        <div class="flex items-center gap-2">
-          <a id="waActionBtn" href="#" target="_blank"
-            class="hidden bg-green-600 hover:bg-green-700 text-white text-xs font-semibold px-3.5 py-2 rounded-lg">
-            Send WhatsApp Receipt
-          </a>
-          <button id="undoBtn"
-            class="bg-amber-500 hover:bg-amber-600 text-white text-xs font-semibold px-3.5 py-2 rounded-lg">
-            Undo
+      <!-- Khaata Recovery Top 3 Debtors Spotlight -->
+      <div id="recovery-panel" class="mt-4 hidden border-t border-slate-100 pt-4">
+        <div class="mb-2.5 flex items-center justify-between">
+          <h3 class="text-sm font-bold text-violet-900">🏆 Top 3 Pending Udhaar Accounts (Khaata Recovery)</h3>
+          <button
+            id="speak-again-btn"
+            type="button"
+            class="rounded-lg bg-violet-100 px-2.5 py-1 text-xs font-semibold text-violet-800 hover:bg-violet-200"
+          >
+            🔊 Speak Again
           </button>
         </div>
+        <div id="recovery-cards" class="grid grid-cols-1 gap-3 md:grid-cols-3"></div>
       </div>
     </section>
 
-    <!-- Split Dashboard: Udhaar Ledger & Live Inventory -->
-    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-      <!-- Left: Customer Udhaar Khaata -->
-      <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
-        <div class="flex items-center justify-between mb-4">
-          <h2 class="text-lg font-bold text-slate-900">Customer Udhaar Khaata</h2>
-          <span id="totalUdhaarBadge" class="text-xs font-semibold bg-rose-100 text-rose-700 px-3 py-1 rounded-full">
-            Total Pending: ₹0
-          </span>
-        </div>
-        <div class="overflow-x-auto">
-          <table class="w-full text-left border-collapse text-sm">
-            <thead>
-              <tr class="border-b border-slate-200 text-slate-500 text-xs uppercase">
-                <th class="py-2.5">Customer</th>
-                <th class="py-2.5">Pending Udhaar</th>
-                <th class="py-2.5 text-right">Quick Action</th>
-              </tr>
-            </thead>
-            <tbody id="customersBody" class="divide-y divide-slate-100"></tbody>
-          </table>
-        </div>
-      </section>
-
-      <!-- Right: Live Inventory -->
-      <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
-        <div class="flex items-center justify-between mb-4">
-          <h2 class="text-lg font-bold text-slate-900">Live Shop Inventory</h2>
-          <span id="lowStockBadge" class="text-xs font-semibold bg-amber-100 text-amber-800 px-3 py-1 rounded-full">
-            0 Low Stock
-          </span>
-        </div>
-        <div class="overflow-x-auto">
-          <table class="w-full text-left border-collapse text-sm">
-            <thead>
-              <tr class="border-b border-slate-200 text-slate-500 text-xs uppercase">
-                <th class="py-2.5">Item</th>
-                <th class="py-2.5">Rate</th>
-                <th class="py-2.5 text-right">In Stock</th>
-              </tr>
-            </thead>
-            <tbody id="productsBody" class="divide-y divide-slate-100"></tbody>
-          </table>
-        </div>
-      </section>
-    </div>
-
-    <!-- Recent Voice Activity Log -->
-    <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
-      <h2 class="text-base font-bold text-slate-900 mb-3">Recent Ledger Transactions</h2>
-      <div id="txList" class="space-y-2 text-sm text-slate-600"></div>
-    </section>
-  </main>
-
-  <script>
-    const API_BASE = "";
-    let mediaRecorder = null;
-    let audioChunks = [];
-    let isRecording = false;
-    let lastTxId = null;
-
-    function speakHindi(text) {
-      if (!("speechSynthesis" in window)) return;
-      window.speechSynthesis.cancel();
-      const utter = new SpeechSynthesisUtterance(text);
-      utter.lang = "hi-IN";
-      window.speechSynthesis.speak(utter);
-    }
-
-    function renderState(state) {
-      // Customers
-      const custBody = document.getElementById("customersBody");
-      let totalUdhaar = 0;
-      custBody.innerHTML = state.customers.map(c => {
-        totalUdhaar += c.balance;
-        const reminderText = encodeURIComponent(`Namaste ${c.name} ji, aapka ₹${c.balance} udhaar pending hai. Kripya jaldi jama karein. - VaniKhata`);
-        return `
-          <tr>
-            <td class="py-3 font-medium text-slate-900">${c.name}</td>
-            <td class="py-3 font-bold ${c.balance > 0 ? 'text-rose-600' : 'text-emerald-600'}">₹${c.balance}</td>
-            <td class="py-3 text-right">
-              ${c.balance > 0 ? `<a href="https://wa.me/${c.phone}?text=${reminderText}" target="_blank" class="text-xs bg-green-50 text-green-700 border border-green-200 hover:bg-green-100 px-2.5 py-1 rounded-lg font-medium">WhatsApp Reminder</a>` : `<span class="text-xs text-slate-400">Clear</span>`}
-            </td>
-          </tr>
-        `;
-      }).join("");
-      document.getElementById("totalUdhaarBadge").textContent = `Total Pending: ₹${totalUdhaar}`;
-
-      // Products
-      const prodBody = document.getElementById("productsBody");
-      let lowCount = 0;
-      prodBody.innerHTML = state.products.map(p => {
-        const isLow = p.stock <= p.low_stock_threshold;
-        if (isLow) lowCount++;
-        return `
-          <tr>
-            <td class="py-2.5 font-medium text-slate-900">${p.name}</td>
-            <td class="py-2.5 text-slate-500">₹${p.price}/${p.unit}</td>
-            <td class="py-2.5 text-right">
-              <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold ${isLow ? 'bg-rose-100 text-rose-700' : 'bg-slate-100 text-slate-700'}">
-                ${p.stock} ${p.unit}
-              </span>
-            </td>
-          </tr>
-        `;
-      }).join("");
-      document.getElementById("lowStockBadge").textContent = `${lowCount} Low Stock`;
-
-      // Transactions
-      const txList = document.getElementById("txList");
-      if (!state.transactions.length) {
-        txList.innerHTML = `<p class="text-slate-400 text-xs">No voice transactions yet. Try a sample command above.</p>`;
-      } else {
-        txList.innerHTML = state.transactions.map(tx => `
-          <div class="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-slate-50 border border-slate-100">
+    <!-- Single-Screen Split Dashboard: Left = Udhaar Khaata | Right = Live Inventory -->
+    <div class="grid grid-cols-1 gap-5 lg:grid-cols-12 vk-fallback-grid">
+      <!-- LEFT PANEL: Udhaar Khaata -->
+      <section class="lg:col-span-6 flex flex-col rounded-2xl border border-slate-200 bg-white shadow-sm">
+        <div class="border-b border-slate-100 p-4 sm:p-5">
+          <div class="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <span class="text-xs font-bold px-2 py-0.5 rounded bg-slate-200 text-slate-800 mr-2">${tx.action}</span>
-              <span class="font-medium text-slate-900">${tx.customer_name}</span>
-              <span class="text-slate-500 text-xs ml-2">"${tx.raw_transcript}"</span>
+              <h2 class="text-base font-extrabold text-slate-900 sm:text-lg">📒 Udhaar Khaata (Credit Ledger)</h2>
+              <p class="text-xs text-slate-500">Customer balances, 1-click WhatsApp reminders &amp; Mark Paid</p>
             </div>
-            <div class="flex items-center gap-3">
-              <span class="font-bold text-slate-900">₹${tx.amount}</span>
-              ${tx.whatsapp_link ? `<a href="${tx.whatsapp_link}" target="_blank" class="text-xs text-green-700 underline">Receipt</a>` : ""}
-              <span class="text-xs text-slate-400">${tx.created_at}</span>
+            <div class="rounded-xl bg-amber-50 border border-amber-200 px-3.5 py-2 text-right">
+              <div class="text-[11px] font-bold uppercase tracking-wider text-amber-700">Total Pending Udhaar</div>
+              <div id="kpi-total-udhaar" class="text-xl font-extrabold text-amber-900">₹0</div>
             </div>
           </div>
-        `).join("");
-      }
-    }
 
-    async function loadInitialState() {
-      const res = await fetch(`${API_BASE}/api/state`);
-      const data = await res.json();
-      renderState(data);
-    }
+          <div class="mt-3 flex items-center justify-between gap-2">
+            <input
+              id="customer-search"
+              type="text"
+              placeholder="Search customer..."
+              class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium outline-none focus:border-orange-400 focus:bg-white"
+            />
+            <span id="kpi-pending-count" class="shrink-0 rounded-lg bg-slate-100 px-2.5 py-2 text-xs font-semibold text-slate-600">
+              0 pending
+            </span>
+          </div>
+        </div>
 
-    function handleCommandResult(data) {
-      lastTxId = data.transaction_id;
-      renderState(data.state);
-      const banner = document.getElementById("feedbackBanner");
-      banner.classList.remove("hidden");
-      document.getElementById("transcriptText").textContent = `Heard: "${data.transcript}"`;
-      document.getElementById("replyText").textContent = data.spoken_reply;
+        <div id="customers-list" class="vk-scroll max-h-[470px] divide-y divide-slate-100 overflow-y-auto p-3 sm:p-4 space-y-2"></div>
 
-      const waBtn = document.getElementById("waActionBtn");
-      if (data.whatsapp_link) {
-        waBtn.href = data.whatsapp_link;
-        waBtn.classList.remove("hidden");
-      } else {
-        waBtn.classList.add("hidden");
-      }
-      speakHindi(data.spoken_reply);
-    }
+        <!-- Recent Activity Footer -->
+        <div class="border-t border-slate-100 bg-slate-50/70 p-3 sm:px-4 rounded-b-2xl">
+          <div class="mb-1.5 flex items-center justify-between">
+            <span class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Recent Ledger Activity</span>
+          </div>
+          <div id="recent-activity" class="vk-scroll max-h-28 space-y-1 overflow-y-auto text-xs text-slate-600"></div>
+        </div>
+      </section>
 
-    async function sendTextCommand(text) {
-      if (!text.trim()) return;
-      document.getElementById("statusBadge").textContent = "Processing with AI...";
-      try {
-        const res = await fetch(`${API_BASE}/api/text-command`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ transcript: text }),
-        });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.detail || "Command failed");
-        handleCommandResult(data);
-      } catch (err) {
-        alert(err.message);
-      } finally {
-        document.getElementById("statusBadge").textContent = "Ready • Local SQLite + Groq Whisper";
-      }
-    }
+      <!-- RIGHT PANEL: Live Inventory -->
+      <section class="lg:col-span-6 flex flex-col rounded-2xl border border-slate-200 bg-white shadow-sm">
+        <div class="border-b border-slate-100 p-4 sm:p-5">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 class="text-base font-extrabold text-slate-900 sm:text-lg">📦 Live Inventory</h2>
+              <p class="text-xs text-slate-500">Auto-deducts on voice sales • Red alerts trigger wholesaler order</p>
+            </div>
+            <div class="flex items-center gap-2">
+              <div id="low-stock-badge" class="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-right">
+                <div class="text-[11px] font-bold uppercase tracking-wider text-rose-700">Low Stock</div>
+                <div id="kpi-low-stock" class="text-xl font-extrabold text-rose-700">0</div>
+              </div>
+            </div>
+          </div>
 
-    function runDemo(sample) {
-      document.getElementById("commandInput").value = sample;
-      sendTextCommand(sample);
-    }
+          <!-- Feature #2: Low-Stock WhatsApp Distributor Order Banner -->
+          <div
+            id="wholesaler-banner"
+            class="mt-3 hidden flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-300 bg-rose-50 px-3.5 py-2.5"
+          >
+            <div class="flex items-center gap-2">
+              <span class="low-stock-dot h-2.5 w-2.5 rounded-full bg-rose-600"></span>
+              <p id="wholesaler-banner-text" class="text-xs font-bold text-rose-900"></p>
+            </div>
+            <a
+              id="wholesaler-wa-btn"
+              href="#"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white shadow-sm hover:bg-emerald-700 transition"
+            >
+              📲 Order from Wholesaler on WhatsApp
+            </a>
+          </div>
 
-    document.getElementById("textForm").addEventListener("submit", (e) => {
-      e.preventDefault();
-      const input = document.getElementById("commandInput");
-      sendTextCommand(input.value);
-      input.value = "";
-    });
+          <div class="mt-3 flex items-center justify-between gap-2">
+            <input
+              id="product-search"
+              type="text"
+              placeholder="Filter items (e.g. aata, milk, maggi)..."
+              class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium outline-none focus:border-orange-400 focus:bg-white"
+            />
+            <span id="kpi-total-products" class="shrink-0 rounded-lg bg-slate-100 px-2.5 py-2 text-xs font-semibold text-slate-600">
+              15 items
+            </span>
+          </div>
+        </div>
 
-    document.getElementById("undoBtn").addEventListener("click", async () => {
-      if (!lastTxId) return;
-      const res = await fetch(`${API_BASE}/api/undo/${lastTxId}`, { method: "POST" });
-      if (res.ok) {
-        const data = await res.json();
-        renderState(data.state);
-        document.getElementById("feedbackBanner").classList.add("hidden");
-        speakHindi("Aakhri entry wapas le li gayi hai.");
-        lastTxId = null;
-      }
-    });
+        <div id="products-list" class="vk-scroll max-h-[540px] overflow-y-auto p-3 sm:p-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2"></div>
+      </section>
+    </div>
+  </main>
 
-    // Mic Recording Toggle
-    const micBtn = document.getElementById("micBtn");
-    const micLabel = document.getElementById("micLabel");
-    const micDot = document.getElementById("micDot");
+  <!-- 5-Second Undo Toast -->
+  <div
+    id="undo-toast"
+    class="fixed bottom-5 left-1/2 z-50 hidden w-[92%] max-w-lg -translate-x-1/2 rounded-2xl bg-slate-900 px-4 py-3 text-white shadow-2xl border border-slate-700"
+    role="status"
+    aria-live="polite"
+  >
+    <div class="flex items-center justify-between gap-3">
+      <div class="min-w-0 flex-1">
+        <p id="undo-toast-text" class="truncate text-sm font-semibold text-white"></p>
+        <p id="undo-countdown-label" class="text-[11px] text-slate-300">Tap Undo within 5s to reverse</p>
+      </div>
+      <button
+        id="undo-btn"
+        type="button"
+        class="shrink-0 rounded-xl bg-amber-400 px-3.5 py-1.5 text-xs font-extrabold text-slate-950 hover:bg-amber-300 transition"
+      >
+        ↩ UNDO
+      </button>
+      <button
+        id="undo-close-btn"
+        type="button"
+        class="shrink-0 rounded-lg p-1 text-slate-400 hover:text-white"
+        aria-label="Dismiss"
+      >
+        ✕
+      </button>
+    </div>
+    <div class="undo-progress-track">
+      <div id="undo-progress-fill" class="undo-progress-fill"></div>
+    </div>
+  </div>
 
-    micBtn.addEventListener("click", async () => {
-      if (!isRecording) {
-        try {
-          const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-          mediaRecorder = new MediaRecorder(stream);
-          audioChunks = [];
-          mediaRecorder.ondataavailable = (e) => audioChunks.push(e.data);
-          mediaRecorder.onstop = async () => {
-            const blob = new Blob(audioChunks, { type: "audio/webm" });
-            const formData = new FormData();
-            formData.append("audio", blob, "command.webm");
-            document.getElementById("statusBadge").textContent = "Transcribing & Updating...";
-            try {
-              const res = await fetch(`${API_BASE}/api/voice-command`, {
-                method: "POST",
-                body: formData,
-              });
-              const data = await res.json();
-              if (!res.ok) throw new Error(data.detail || "Voice processing error");
-              handleCommandResult(data);
-            } catch (err) {
-              alert(err.message);
-            } finally {
-              document.getElementById("statusBadge").textContent = "Ready • Local SQLite + Groq Whisper";
-            }
-          };
-          mediaRecorder.start();
-          isRecording = true;
-          micBtn.classList.replace("bg-emerald-600", "bg-rose-600");
-          micDot.classList.add("animate-ping");
-          micLabel.textContent = "Listening... Click to Stop";
-        } catch (err) {
-          alert("Microphone access denied or unavailable. Use the text box to test commands.");
-        }
-      } else {
-        mediaRecorder.stop();
-        isRecording = false;
-        micBtn.classList.replace("bg-rose-600", "bg-emerald-600");
-        micDot.classList.remove("animate-ping");
-        micLabel.textContent = "Hold / Click to Speak";
-      }
-    });
+  <!-- Settings Modal (Shop Name, UPI ID, Wholesaler Phone) -->
+  <div id="settings-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/50 p-4">
+    <div class="w-full max-w-md rounded-2xl bg-white p-5 shadow-2xl">
+      <div class="mb-4 flex items-center justify-between">
+        <h3 class="text-base font-extrabold text-slate-900">⚙️ Shop, UPI &amp; Wholesaler Settings</h3>
+        <button id="settings-close-btn" type="button" class="text-slate-400 hover:text-slate-700">✕</button>
+      </div>
+      <form id="settings-form" class="space-y-3">
+        <div>
+          <label class="mb-1 block text-xs font-bold text-slate-700">Shop Name</label>
+          <input id="setting-shop-name" type="text" class="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" required />
+        </div>
+        <div>
+          <label class="mb-1 block text-xs font-bold text-slate-700">Shopkeeper UPI ID (for WhatsApp payment links)</label>
+          <input id="setting-upi-id" type="text" class="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" required />
+        </div>
+        <div>
+          <label class="mb-1 block text-xs font-bold text-slate-700">Wholesaler Name</label>
+          <input id="setting-wholesaler-name" type="text" class="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" required />
+        </div>
+        <div>
+          <label class="mb-1 block text-xs font-bold text-slate-700">Wholesaler WhatsApp Number (with 91)</label>
+          <input id="setting-wholesaler-phone" type="text" class="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" required />
+        </div>
+        <div>
+          <label class="mb-1 block text-xs font-bold text-slate-700">Optional Gemini API Key (leave blank for Local Hinglish NLP)</label>
+          <input id="setting-gemini-key" type="password" placeholder="AIza... (optional)" class="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" />
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button id="settings-cancel-btn" type="button" class="rounded-xl border border-slate-200 px-4 py-2 text-xs font-bold text-slate-700">
+            Cancel
+          </button>
+          <button type="submit" class="rounded-xl bg-orange-600 px-4 py-2 text-xs font-bold text-white hover:bg-orange-700">
+            Save Settings
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
 
-    loadInitialState();
-  </script>
+  <script src="./frontend/engine.js"></script>
+  <script src="./frontend/app.js"></script>
 </body>
 </html>
